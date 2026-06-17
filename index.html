@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#1b1f2a">
+<title>Memory — Digit Span</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #1b1f2a;
+    color: #f4f6fb;
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start;
+    padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+    max-width: 540px; margin: 0 auto; min-height: 100%;
+  }
+
+  /* ---- Top bar ---- */
+  .topbar {
+    width: 100%; display: flex; justify-content: space-between;
+    align-items: center; margin-bottom: 14px; min-height: 34px;
+  }
+  .topbar .label { font-size: 13px; font-weight: 600; color: #9aa3b8; display: block; }
+  .topbar .val { font-size: 22px; font-weight: 700; }
+  #best { color: #ffd166; }
+
+  /* ---- The stage (shows the digit / prompt) ---- */
+  .stage {
+    width: 100%; background: #2a3040; border-radius: 18px;
+    padding: 28px 16px; text-align: center;
+    font-weight: 800; margin-bottom: 16px;
+    min-height: 120px; display: flex; align-items: center; justify-content: center;
+  }
+  .stage.digit { font-size: 96px; letter-spacing: 2px; color: #6fd3ff; }
+  .stage.prompt { font-size: 26px; color: #c4cbdc; line-height: 1.3; }
+
+  /* ---- Answer display ---- */
+  .answer {
+    width: 100%; text-align: center; font-size: 40px; font-weight: 800;
+    height: 54px; line-height: 54px; margin-bottom: 10px;
+    color: #6fd3ff; border-bottom: 4px solid #3a4156; letter-spacing: 4px;
+  }
+  .answer.empty { color: #5a6178; letter-spacing: 0; font-size: 22px; }
+  .answer.right { color: #4ade80; border-color: #4ade80; }
+  .answer.wrong { color: #ff6b6b; border-color: #ff6b6b; }
+
+  .msg { height: 26px; font-size: 20px; font-weight: 700; margin-bottom: 6px; text-align: center; }
+
+  /* ---- Keypad ---- */
+  .pad { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 6px; }
+  .pad.disabled { opacity: .35; pointer-events: none; }
+  .key {
+    font-size: 27px; font-weight: 700; padding: 16px 0; border: none;
+    border-radius: 16px; background: #3a4156; color: #f4f6fb;
+    cursor: pointer; user-select: none; transition: background .08s;
+  }
+  .key:active { background: #525b78; }
+  .key.go { background: #2f7d4f; color: #fff; }
+  .key.go:active { background: #3a9a62; }
+  .key.del { background: #7a3a3a; color: #fff; }
+  .key.del:active { background: #9a4747; }
+
+  /* ---- Overlay (start / game over) ---- */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(17,20,28,.96);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; z-index: 10;
+  }
+  .overlay h1 { font-size: 30px; margin: 0 0 6px; }
+  .overlay p { font-size: 17px; color: #c4cbdc; margin: 6px 0 18px; line-height: 1.4; max-width: 320px; }
+  .choose { font-size: 15px; color: #9aa3b8; font-weight: 600; margin-bottom: 8px; }
+  .modes { display: flex; gap: 12px; margin-bottom: 24px; }
+  .mode {
+    font-size: 18px; font-weight: 700; padding: 14px 26px; border-radius: 14px;
+    border: 3px solid #3a4156; background: transparent; color: #9aa3b8; cursor: pointer;
+  }
+  .mode.on { background: #6fd3ff; color: #11141c; border-color: #6fd3ff; }
+  .big {
+    font-size: 18px; font-weight: 800; padding: 16px 40px; border: none;
+    border-radius: 16px; background: #2f7d4f; color: #fff; cursor: pointer;
+  }
+  .big:active { background: #3a9a62; }
+  .final { font-size: 48px; font-weight: 800; color: #ffd166; margin: 4px 0 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div><span class="label">Digits now</span><span class="val" id="level">3</span></div>
+    <div style="text-align:right"><span class="label">Best</span><span class="val" id="best">0</span></div>
+  </div>
+
+  <div class="stage prompt" id="stage">Watch…</div>
+  <div class="answer empty" id="answer">tap numbers</div>
+  <div class="msg" id="msg"></div>
+
+  <div class="pad" id="pad">
+    <button class="key" data-n="1">1</button>
+    <button class="key" data-n="2">2</button>
+    <button class="key" data-n="3">3</button>
+    <button class="key" data-n="4">4</button>
+    <button class="key" data-n="5">5</button>
+    <button class="key" data-n="6">6</button>
+    <button class="key" data-n="7">7</button>
+    <button class="key" data-n="8">8</button>
+    <button class="key" data-n="9">9</button>
+    <button class="key del" id="del">&#9003;</button>
+    <button class="key" data-n="0">0</button>
+    <button class="key go" id="go">OK</button>
+  </div>
+
+  <!-- Start / End overlay -->
+  <div class="overlay" id="overlay">
+    <h1>Memory — Digit Span</h1>
+    <p>A number flashes one digit at a time. Watch it, then type it back. Each round adds one more digit.</p>
+    <div class="final hidden" id="finalScore"></div>
+    <p class="hidden" id="bestLine"></p>
+    <div class="choose">Choose how to repeat it:</div>
+    <div class="modes">
+      <button class="mode on" data-mode="fwd">Forwards</button>
+      <button class="mode" data-mode="bwd">Backwards</button>
+    </div>
+    <button class="big" id="startBtn">Start</button>
+  </div>
+
+<script>
+(function () {
+  var START_LEN = 3;
+  var SHOW_MS = 1000;   // each digit on screen
+  var GAP_MS = 280;     // blank between digits
+
+  var mode = "fwd";
+  var level = START_LEN;
+  var best = 0;
+  var seq = [];
+  var entry = "";
+  var phase = "idle";   // idle | show | input | over
+
+  var $ = function (id) { return document.getElementById(id); };
+  var stageEl = $("stage"), answerEl = $("answer"), msgEl = $("msg");
+  var levelEl = $("level"), bestEl = $("best"), padEl = $("pad");
+  var overlay = $("overlay"), finalScore = $("finalScore"), bestLine = $("bestLine");
+
+  // Safe storage — never let a storage error break the game.
+  function loadBest() { try { return parseInt(localStorage.getItem("dg_best") || "0", 10) || 0; } catch (e) { return 0; } }
+  function saveBest(v) { try { localStorage.setItem("dg_best", String(v)); } catch (e) {} }
+  best = loadBest();
+  bestEl.textContent = best;
+
+  function rnd(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+  function setStage(cls, text) { stageEl.className = "stage " + cls; stageEl.textContent = text; }
+
+  function renderEntry() {
+    if (entry === "") { answerEl.className = "answer empty"; answerEl.textContent = "tap numbers"; }
+    else { answerEl.className = "answer"; answerEl.textContent = entry; }
+  }
+
+  function newRound() {
+    seq = [];
+    for (var i = 0; i < level; i++) seq.push(rnd(0, 9));
+    entry = "";
+    renderEntry();
+    levelEl.textContent = level;
+    msgEl.textContent = "";
+    showSequence();
+  }
+
+  function showSequence() {
+    phase = "show";
+    padEl.classList.add("disabled");
+    var i = 0;
+    function step() {
+      if (i < seq.length) {
+        setStage("digit", String(seq[i]));
+        i++;
+        setTimeout(function () {
+          setStage("digit", "");
+          setTimeout(step, GAP_MS);
+        }, SHOW_MS);
+      } else {
+        phase = "input";
+        setStage("prompt", mode === "bwd" ? "Type it BACKWARDS" : "Type what you saw");
+        padEl.classList.remove("disabled");
+      }
+    }
+    step();
+  }
+
+  function target() {
+    var s = seq.slice();
+    if (mode === "bwd") s.reverse();
+    return s.join("");
+  }
+
+  function submit() {
+    if (phase !== "input" || entry === "") return;
+    if (entry === target()) {
+      answerEl.className = "answer right";
+      msgEl.style.color = "#4ade80";
+      msgEl.textContent = level + " digits — well done!";
+      if (level > best) { best = level; saveBest(best); bestEl.textContent = best; }
+      phase = "show";
+      padEl.classList.add("disabled");
+      level++;
+      setTimeout(newRound, 900);
+    } else {
+      endGame();
+    }
+  }
+
+  function press(n) {
+    if (phase !== "input") return;
+    if (entry.length >= seq.length) return;
+    entry += n;
+    renderEntry();
+  }
+  function del() { if (phase !== "input") return; entry = entry.slice(0, -1); renderEntry(); }
+
+  function startGame() {
+    level = START_LEN;
+    phase = "idle";
+    overlay.classList.add("hidden");
+    finalScore.classList.add("hidden");
+    bestLine.classList.add("hidden");
+    newRound();
+  }
+
+  function endGame() {
+    phase = "over";
+    padEl.classList.add("disabled");
+    answerEl.className = "answer wrong";
+    setStage("prompt", "It was " + target());
+    var reached = level - 1;
+    finalScore.textContent = reached;
+    finalScore.classList.remove("hidden");
+    bestLine.textContent = "You remembered " + reached + " digits  •  Best: " + best;
+    bestLine.classList.remove("hidden");
+    $("startBtn").textContent = "Play again";
+    setTimeout(function () { overlay.classList.remove("hidden"); }, 1100);
+  }
+
+  // ---- wire up ----
+  var keys = document.querySelectorAll(".key[data-n]");
+  for (var i = 0; i < keys.length; i++) {
+    (function (k) { k.addEventListener("click", function () { press(k.getAttribute("data-n")); }); })(keys[i]);
+  }
+  $("del").addEventListener("click", del);
+  $("go").addEventListener("click", submit);
+  $("startBtn").addEventListener("click", startGame);
+
+  var modes = document.querySelectorAll(".mode");
+  for (var j = 0; j < modes.length; j++) {
+    (function (m) {
+      m.addEventListener("click", function () {
+        for (var k = 0; k < modes.length; k++) modes[k].classList.remove("on");
+        m.classList.add("on");
+        mode = m.getAttribute("data-mode");
+      });
+    })(modes[j]);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (phase === "idle" || phase === "over") { if (e.key === "Enter") startGame(); return; }
+    if (e.key >= "0" && e.key <= "9") press(e.key);
+    else if (e.key === "Enter" || e.key === "=") submit();
+    else if (e.key === "Backspace") del();
+  });
+})();
+</script>
+</body>
+</html>
